@@ -19,8 +19,12 @@ on:
 
 jobs:
   test:
-    name: Test ratchet
-    runs-on: ubuntu-latest
+    name: Test ratchet (${{ matrix.os }})
+    # The projects run it on Windows locally and on Linux in their CI.
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout repository
@@ -30,4 +34,4 @@ jobs:
         uses: astral-sh/setup-uv@v6
 
       - name: Tests
-        run: uv run pytest
+        run: uv run --locked pytest
