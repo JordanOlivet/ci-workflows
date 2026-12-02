@@ -25,7 +25,8 @@ class CannotRun(Exception):
     """The check could not run at all: a missing file, a broken baseline, a git failure."""
 
 
-def measured_sizes(pathspecs: list[str]) -> dict[str, int]:
+def known_files(pathspecs: list[str]) -> list[str]:
+    """The files git knows that match the pathspecs and are in the working tree."""
     # Untracked files count too, so a new file is caught before its first `git add`.
     listing = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *pathspecs],
@@ -33,16 +34,17 @@ def measured_sizes(pathspecs: list[str]) -> dict[str, int]:
     )
     if listing.returncode != 0:
         raise CannotRun(f"git ls-files failed: {listing.stderr.decode('utf-8', 'replace').strip()}")
-    sizes = {}
-    for name in listing.stdout.decode("utf-8").split("\0"):
-        # The index still lists a file deleted from the working tree: it has no size.
-        if name and Path(name).is_file():
-            sizes[name] = count_lines(Path(name).read_bytes())
-    if not sizes:
+    # The index still lists a file deleted from the working tree: it is not there to check.
+    names = [name for name in listing.stdout.decode("utf-8").split("\0") if name and Path(name).is_file()]
+    if not names:
         # A pathspec that matches nothing (a typo, quotes kept by the shell) would pass every
         # check and let --update empty the baseline.
         raise CannotRun(f"no file matches {' '.join(pathspecs)}. Run from the repository root.")
-    return sizes
+    return names
+
+
+def measured_sizes(pathspecs: list[str]) -> dict[str, int]:
+    return {name: count_lines(Path(name).read_bytes()) for name in known_files(pathspecs)}
 
 
 def read_baseline(baseline_file: Path) -> dict[str, int]:
