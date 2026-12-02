@@ -38,6 +38,10 @@ def measured_sizes(pathspecs: list[str]) -> dict[str, int]:
         # The index still lists a file deleted from the working tree: it has no size.
         if name and Path(name).is_file():
             sizes[name] = count_lines(Path(name).read_bytes())
+    if not sizes:
+        # A pathspec that matches nothing (a typo, quotes kept by the shell) would pass every
+        # check and let --update empty the baseline.
+        raise CannotRun(f"no file matches {' '.join(pathspecs)}. Run from the repository root.")
     return sizes
 
 
@@ -119,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     try:
         return arguments.run(arguments)
-    except CannotRun as error:
-        print(f"ratchet {arguments.command}: {error}", file=sys.stderr)
+    except (CannotRun, OSError, UnicodeDecodeError) as error:
+        # A file or git that cannot be read is not a violation: the caller must tell them apart.
+        print(f"ratchet {arguments.command}: cannot run: {error}", file=sys.stderr)
         return EXIT_CANNOT_RUN

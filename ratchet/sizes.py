@@ -22,7 +22,11 @@ def parse_baseline(text: str) -> dict[str, int]:
         size, separator, path = entry.partition(" ")
         if not separator or not size.isdigit():
             raise ValueError(f"baseline line {line_number}: expected '<lines> <path>', got '{entry}'")
-        baseline[path.strip()] = int(size)
+        path = path.strip()
+        if path in baseline:
+            # Two entries for one file (a merge that kept both sides) would let the larger one win.
+            raise ValueError(f"baseline line {line_number}: '{path}' is already listed")
+        baseline[path] = int(size)
     return baseline
 
 

@@ -105,3 +105,8 @@ def test_lowered_baseline_never_adds_a_file():
 def test_lowered_baseline_drops_files_gone_or_under_the_threshold():
     sizes = {"fixed.java": THRESHOLD_LINES}
     assert lowered_baseline(sizes, {"fixed.java": 900, "gone.java": 700}) == {}
+
+
+def test_parse_baseline_rejects_a_path_listed_twice():
+    with pytest.raises(ValueError, match="line 2"):
+        parse_baseline("700 a.java\n900 a.java\n")

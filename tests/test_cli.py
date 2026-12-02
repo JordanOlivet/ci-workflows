@@ -104,3 +104,44 @@ def test_adr_fails_on_a_duplicate_number(tmp_path, capsys):
 
 def test_adr_fails_on_a_missing_directory(tmp_path):
     assert main(["adr", str(tmp_path / "absent")]) == 2
+
+
+def test_check_cannot_run_when_the_pathspecs_match_no_file(repository):
+    sizes("--init")
+    assert main(["sizes", "--baseline", BASELINE, "*.none"]) == 2
+
+
+def test_init_writes_no_baseline_when_the_pathspecs_match_no_file(repository):
+    assert main(["sizes", "--baseline", BASELINE, "--init", "*.none"]) == 2
+    assert not (repository / BASELINE).exists()
+
+
+def test_update_keeps_the_baseline_when_the_pathspecs_match_no_file(repository):
+    sizes("--init")
+    before = (repository / BASELINE).read_text(encoding="utf-8")
+    assert main(["sizes", "--baseline", BASELINE, "--update", "*.none"]) == 2
+    assert (repository / BASELINE).read_text(encoding="utf-8") == before
+
+
+def test_a_baseline_that_cannot_be_written_cannot_run(repository):
+    assert main(["sizes", "--baseline", "missing/folder/baseline.txt", "--init", "*.java"]) == 2
+
+
+def test_a_malformed_baseline_cannot_run(repository):
+    (repository / BASELINE).write_text("not a baseline\n", encoding="utf-8")
+    assert sizes() == 2
+
+
+def test_a_listed_file_deleted_from_the_working_tree_is_reported(repository, capsys):
+    sizes("--init")
+    (repository / "src" / "Big.java").unlink()
+    assert sizes() == 1
+    assert "not found" in capsys.readouterr().err
+
+
+def test_update_removes_the_entry_of_a_file_now_under_the_threshold(repository):
+    sizes("--init")
+    write_lines(repository / "src" / "Big.java", THRESHOLD_LINES)
+    assert sizes("--update") == 0
+    assert "Big.java" not in (repository / BASELINE).read_text(encoding="utf-8")
+    assert sizes() == 0
