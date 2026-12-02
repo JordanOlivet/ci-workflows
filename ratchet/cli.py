@@ -1,0 +1,124 @@
+"""Command line of the repository checks. Run it from the repository root."""
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+from ratchet.adr import DECISION_FILE, duplicate_numbers
+from ratchet.sizes import (
+    THRESHOLD_LINES,
+    count_lines,
+    format_baseline,
+    initial_baseline,
+    lowered_baseline,
+    parse_baseline,
+    violations,
+)
+
+EXIT_OK = 0
+EXIT_VIOLATIONS = 1
+EXIT_CANNOT_RUN = 2
+
+
+class CannotRun(Exception):
+    """The check could not run at all: a missing file, a broken baseline, a git failure."""
+
+
+def measured_sizes(pathspecs: list[str]) -> dict[str, int]:
+    # Untracked files count too, so a new file is caught before its first `git add`.
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *pathspecs],
+        capture_output=True,
+    )
+    if listing.returncode != 0:
+        raise CannotRun(f"git ls-files failed: {listing.stderr.decode('utf-8', 'replace').strip()}")
+    sizes = {}
+    for name in listing.stdout.decode("utf-8").split("\0"):
+        # The index still lists a file deleted from the working tree: it has no size.
+        if name and Path(name).is_file():
+            sizes[name] = count_lines(Path(name).read_bytes())
+    return sizes
+
+
+def read_baseline(baseline_file: Path) -> dict[str, int]:
+    if not baseline_file.is_file():
+        raise CannotRun(f"{baseline_file}: no baseline. Create it once with --init.")
+    try:
+        return parse_baseline(baseline_file.read_text(encoding="utf-8-sig"))
+    except ValueError as error:
+        raise CannotRun(f"{baseline_file}: {error}") from error
+
+
+def write_baseline(baseline_file: Path, baseline: dict[str, int]) -> None:
+    baseline_file.write_text(format_baseline(baseline), encoding="utf-8", newline="\n")
+
+
+def run_sizes(arguments: argparse.Namespace) -> int:
+    baseline_file: Path = arguments.baseline
+    if arguments.init:
+        if baseline_file.exists():
+            raise CannotRun(f"{baseline_file}: already there. --init never replaces a baseline.")
+        baseline = initial_baseline(measured_sizes(arguments.pathspecs))
+        write_baseline(baseline_file, baseline)
+        print(f"ratchet sizes: {baseline_file} created with {len(baseline)} files over {THRESHOLD_LINES} lines")
+        return EXIT_OK
+
+    baseline = read_baseline(baseline_file)
+    sizes = measured_sizes(arguments.pathspecs)
+    if arguments.update:
+        lowered = lowered_baseline(sizes, baseline)
+        write_baseline(baseline_file, lowered)
+        print(f"ratchet sizes: {baseline_file} updated, {len(baseline)} entries before, {len(lowered)} after")
+        return EXIT_OK
+
+    found = violations(sizes, baseline)
+    for message in found:
+        print(f"ratchet sizes: {message}", file=sys.stderr)
+    if found:
+        return EXIT_VIOLATIONS
+    print(f"ratchet sizes: {len(sizes)} files checked, {len(baseline)} over {THRESHOLD_LINES} lines, none grew")
+    return EXIT_OK
+
+
+def run_adr(arguments: argparse.Namespace) -> int:
+    directory: Path = arguments.directory
+    if not directory.is_dir():
+        raise CannotRun(f"{directory}: no such directory")
+    names = [entry.name for entry in directory.iterdir() if entry.is_file()]
+    duplicates = duplicate_numbers(names)
+    for number, files in sorted(duplicates.items()):
+        print(
+            f"ratchet adr: number {number} is used by {', '.join(files)}. "
+            "The branch merged second renumbers its own.",
+            file=sys.stderr,
+        )
+    if duplicates:
+        return EXIT_VIOLATIONS
+    decision_count = sum(1 for name in names if DECISION_FILE.fullmatch(name))
+    print(f"ratchet adr: {decision_count} decisions in {directory}, no number used twice")
+    return EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ratchet", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    sizes = commands.add_parser("sizes", help="file size ratchet over the files git knows")
+    sizes.add_argument("--baseline", required=True, type=Path, help="the list of files over the threshold")
+    mode = sizes.add_mutually_exclusive_group()
+    mode.add_argument("--init", action="store_true", help="create the baseline; refuses when it exists")
+    mode.add_argument("--update", action="store_true", help="lower and remove entries; never adds or raises one")
+    sizes.add_argument("pathspecs", nargs="+", help="git pathspecs of the source files, such as '*.java'")
+    sizes.set_defaults(run=run_sizes)
+
+    adr = commands.add_parser("adr", help="no two decision files with one number")
+    adr.add_argument("directory", type=Path, help="the folder of the NNN-title.md files")
+    adr.set_defaults(run=run_adr)
+
+    arguments = parser.parse_args(argv)
+    try:
+        return arguments.run(arguments)
+    except CannotRun as error:
+        print(f"ratchet {arguments.command}: {error}", file=sys.stderr)
+        return EXIT_CANNOT_RUN

@@ -1,1 +1,4 @@
 ﻿.claude/autoharness
+__pycache__/
+.pytest_cache/
+.venv/
