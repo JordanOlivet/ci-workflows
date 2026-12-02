@@ -293,6 +293,43 @@ steps:
       version: ${{ steps.calc.outputs.new_version }}
 ```
 
+### Repository checks
+
+`ratchet` is a small command for a project's `check`, shared by the repositories. Run it from
+the repository root with [uv](https://docs.astral.sh/uv/), pinned to a commit of this
+repository:
+
+```sh
+uvx --from git+https://github.com/JordanOlivet/ci-workflows@<commit> ratchet <command>
+```
+
+Exit codes: `0` clean, `1` a violation, `2` the check could not run.
+
+#### ratchet sizes
+
+File size ratchet over the files git knows that match the pathspecs: tracked ones, and
+untracked ones that are not ignored. The threshold is 600 lines. The baseline lists the files
+already above it with their size, one `<lines> <path>` per line.
+
+```sh
+ratchet sizes --baseline ratchet-baseline.txt --init '*.java'     # once: write the baseline
+ratchet sizes --baseline ratchet-baseline.txt '*.java'            # the check
+ratchet sizes --baseline ratchet-baseline.txt --update '*.java'   # after shrinking a listed file
+```
+
+The check fails when a file that is not listed passes the threshold, when a listed file
+grows, and when the baseline is out of date: a listed file shrank, went under the threshold
+or is gone. `--update` lowers and removes entries; it never adds a file and never raises a
+size. A listed file that moved keeps its entry: rename the path there by hand.
+
+#### ratchet adr
+
+Fails when two decision files of a folder (`NNN-title.md`) share a number.
+
+```sh
+ratchet adr docs/adr
+```
+
 ## PR Labels
 
 Add these labels to your PRs to trigger releases:

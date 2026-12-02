@@ -1,0 +1,19 @@
+[project]
+name = "ratchet"
+version = "0.1.0"
+description = "Repository checks shared by the projects: the file size ratchet and duplicate ADR numbers"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+ratchet = "ratchet.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

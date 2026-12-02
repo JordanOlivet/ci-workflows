@@ -1,0 +1,33 @@
+name: Test ratchet
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ratchet/**'
+      - 'tests/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/test-ratchet.yml'
+  pull_request:
+    paths:
+      - 'ratchet/**'
+      - 'tests/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/test-ratchet.yml'
+
+jobs:
+  test:
+    name: Test ratchet
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Tests
+        run: uv run pytest
