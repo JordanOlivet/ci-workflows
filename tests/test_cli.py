@@ -145,3 +145,81 @@ def test_update_removes_the_entry_of_a_file_now_under_the_threshold(repository):
     assert sizes("--update") == 0
     assert "Big.java" not in (repository / BASELINE).read_text(encoding="utf-8")
     assert sizes() == 0
+
+
+def whitespace(*options):
+    return main(["whitespace", *options, "*.java"])
+
+
+def test_whitespace_passes_on_clean_files(repository, capsys):
+    assert whitespace() == 0
+    assert "2 files checked" in capsys.readouterr().out
+
+
+def test_whitespace_fails_and_names_the_file_and_its_first_line(repository, capsys):
+    (repository / "src" / "Small.java").write_bytes(b"line\nline \n\tline\nline")
+    assert whitespace() == 1
+    error = capsys.readouterr().err
+    assert "src/Small.java" in error
+    assert "trailing white space" in error
+    assert "line 2" in error
+    assert "a tab in the indentation" in error
+    assert "no final newline" in error
+
+
+def test_whitespace_fix_repairs_the_files_and_the_check_passes_again(repository):
+    dirty = repository / "src" / "Small.java"
+    dirty.write_bytes(b"line \n\tline")
+    assert whitespace("--fix") == 0
+    assert dirty.read_bytes() == b"line\n    line\n"
+    assert whitespace() == 0
+
+
+def test_whitespace_fix_leaves_a_clean_file_untouched(repository):
+    clean = repository / "src" / "Big.java"
+    before = clean.stat().st_mtime_ns
+    assert whitespace("--fix") == 0
+    assert clean.stat().st_mtime_ns == before
+
+
+def test_whitespace_cannot_run_when_the_pathspecs_match_no_file(repository):
+    assert main(["whitespace", "*.none"]) == 2
+
+
+def test_whitespace_fix_names_each_file_it_repairs(repository, capsys):
+    (repository / "src" / "Small.java").write_bytes(b"line \n")
+    assert whitespace("--fix") == 0
+    output = capsys.readouterr().out
+    assert "repaired src/Small.java" in output
+    assert "Big.java" not in output
+    assert "1 file repaired" in output
+
+
+def test_whitespace_cannot_run_on_a_binary_file_and_fix_rewrites_nothing(repository, capsys):
+    dirty = repository / "src" / "Small.java"
+    dirty.write_bytes(b"line \n")
+    binary = repository / "src" / "Texture.java"
+    binary.write_bytes(b"\x89PNG \n\x00\x00 \n")
+    assert whitespace() == 2
+    assert "src/Texture.java" in capsys.readouterr().err
+    assert whitespace("--fix") == 2
+    assert dirty.read_bytes() == b"line \n"
+    assert binary.read_bytes() == b"\x89PNG \n\x00\x00 \n"
+
+
+def test_whitespace_reports_a_file_in_a_merge_conflict_once(repository, capsys):
+    def git(*arguments):
+        identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"]
+        return subprocess.run(["git", *identity, *arguments], capture_output=True)
+
+    small = repository / "src" / "Small.java"
+    git("commit", "--quiet", "-m", "base")
+    git("checkout", "--quiet", "-b", "other")
+    small.write_bytes(b"theirs \n")
+    git("commit", "--quiet", "-am", "theirs")
+    git("checkout", "--quiet", "-")
+    small.write_bytes(b"ours \n")
+    git("commit", "--quiet", "-am", "ours")
+    assert git("merge", "other").returncode != 0
+    assert whitespace() == 1
+    assert capsys.readouterr().err.count("src/Small.java:") == 1

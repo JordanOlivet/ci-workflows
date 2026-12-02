@@ -295,7 +295,7 @@ steps:
 
 ### Repository checks
 
-`ratchet` is a small command for a project's `check`, shared by the repositories. Run it from
+`ratchet` is a small command for a project's `check`, shared by the repositories: three checks, `sizes`, `adr` and `whitespace`. Run it from
 the repository root with [uv](https://docs.astral.sh/uv/), pinned to a commit of this
 repository:
 
@@ -329,6 +329,24 @@ Fails when two decision files of a folder (`NNN-title.md`) share a number.
 ```sh
 ratchet adr docs/adr
 ```
+
+#### ratchet whitespace
+
+White space hygiene over the files git knows that match the pathspecs: no trailing white
+space, no tab in an indentation, a final newline. It has no opinion on layout: it is not a
+formatter.
+
+```sh
+ratchet whitespace '*.java' '*.py'         # the check: one line per file to repair
+ratchet whitespace --fix '*.java' '*.py'   # repair them
+```
+
+`--fix` removes trailing white space, turns each tab of an indentation into four spaces and
+adds the missing final newline. It keeps a file's line endings, leaves a clean file
+untouched and names each file it repairs: read their diff. A tab or a trailing blank can be
+meant (a `<<-` heredoc in a shell script, the inside of a multi-line string), and neither
+the check nor `--fix` knows it. Leave out with a pathspec what must stay as it is:
+`':!vendor/'`. A file that holds a NUL byte is refused, in the check and in `--fix`.
 
 ## PR Labels
 
