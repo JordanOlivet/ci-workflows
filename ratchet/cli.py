@@ -1,6 +1,8 @@
 """Command line of the repository checks. Run it from the repository root."""
 
 import argparse
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +17,7 @@ from ratchet.sizes import (
     parse_baseline,
     violations,
 )
+from ratchet.whitespace import describe, fixed, problems
 
 EXIT_OK = 0
 EXIT_VIOLATIONS = 1
@@ -35,10 +38,12 @@ def known_files(pathspecs: list[str]) -> list[str]:
     if listing.returncode != 0:
         raise CannotRun(f"git ls-files failed: {listing.stderr.decode('utf-8', 'replace').strip()}")
     # The index still lists a file deleted from the working tree: it is not there to check.
-    names = [name for name in listing.stdout.decode("utf-8").split("\0") if name and Path(name).is_file()]
+    listed = [name for name in listing.stdout.decode("utf-8").split("\0") if name and Path(name).is_file()]
+    # A file in a merge conflict is listed once per stage.
+    names = list(dict.fromkeys(listed))
     if not names:
         # A pathspec that matches nothing (a typo, quotes kept by the shell) would pass every
-        # check and let --update empty the baseline.
+        # check and let an update empty a baseline.
         raise CannotRun(f"no file matches {' '.join(pathspecs)}. Run from the repository root.")
     return names
 
@@ -106,6 +111,56 @@ def run_adr(arguments: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def text_files(pathspecs: list[str]) -> dict[str, bytes]:
+    """The known files with their content. All are read before any is judged or rewritten."""
+    contents = {name: Path(name).read_bytes() for name in known_files(pathspecs)}
+    binary = [name for name, data in contents.items() if b"\0" in data]
+    if binary:
+        # A pathspec that reaches a binary file (an exclusion alone selects every other file)
+        # would have --fix cut bytes out of it.
+        raise CannotRun(f"not text, a NUL byte in: {', '.join(binary)}. Leave it out with a pathspec, ':!<path>'.")
+    return contents
+
+
+def replace_content(path: Path, data: bytes) -> None:
+    # Through a file beside it, so an interrupted run leaves the source whole.
+    beside = path.with_name(path.name + ".ratchet-tmp")
+    beside.write_bytes(data)
+    shutil.copymode(path, beside)
+    os.replace(beside, path)
+
+
+def counted(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def run_whitespace(arguments: argparse.Namespace) -> int:
+    contents = text_files(arguments.pathspecs)
+    if arguments.fix:
+        repaired = 0
+        for name, data in contents.items():
+            clean = fixed(data)
+            if clean != data:
+                replace_content(Path(name), clean)
+                repaired += 1
+                # Each one is named: a tab or a trailing blank can be meant, and the diff is to read.
+                print(f"ratchet whitespace: repaired {name}")
+        print(f"ratchet whitespace: {counted(len(contents), 'file')} checked, {counted(repaired, 'file')} repaired")
+        return EXIT_OK
+
+    dirty = 0
+    for name, data in contents.items():
+        found = problems(data)
+        if found:
+            dirty += 1
+            print(f"ratchet whitespace: {name}: {describe(found)}", file=sys.stderr)
+    if dirty:
+        print(f"ratchet whitespace: {dirty} of {counted(len(contents), 'file')} to repair (--fix)", file=sys.stderr)
+        return EXIT_VIOLATIONS
+    print(f"ratchet whitespace: {counted(len(contents), 'file')} checked, clean")
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ratchet", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -121,6 +176,13 @@ def main(argv: list[str] | None = None) -> int:
     adr = commands.add_parser("adr", help="no two decision files with one number")
     adr.add_argument("directory", type=Path, help="the folder of the NNN-title.md files")
     adr.set_defaults(run=run_adr)
+
+    hygiene = commands.add_parser(
+        "whitespace", help="no trailing white space, no tab in an indentation, a final newline"
+    )
+    hygiene.add_argument("--fix", action="store_true", help="repair the files instead of reporting them")
+    hygiene.add_argument("pathspecs", nargs="+", help="git pathspecs of the text files, such as '*.java'")
+    hygiene.set_defaults(run=run_whitespace)
 
     arguments = parser.parse_args(argv)
     try:
