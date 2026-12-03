@@ -295,7 +295,7 @@ steps:
 
 ### Repository checks
 
-`ratchet` is a small command for a project's `check`, shared by the repositories: three checks, `sizes`, `adr` and `whitespace`. Run it from
+`ratchet` is a small command for a project's `check`, shared by the repositories: four checks, `sizes`, `adr`, `whitespace` and `roadmap`. Run it from
 the repository root with [uv](https://docs.astral.sh/uv/), pinned to a commit of this
 repository:
 
@@ -347,6 +347,16 @@ untouched and names each file it repairs: read their diff. A tab or a trailing b
 meant (a `<<-` heredoc in a shell script, the inside of a multi-line string), and neither
 the check nor `--fix` knows it. Leave out with a pathspec what must stay as it is:
 `':!vendor/'`. A file that holds a NUL byte is refused, in the check and in `--fix`.
+
+#### ratchet roadmap
+
+Checks a project's roadmap, the ordered list of its planned work where each subject is a checkbox line with an ID (`- [ ] R-12 Title`, a sub-subject `R-12.1`).
+
+```sh
+ratchet roadmap docs/ROADMAP.md
+```
+
+It fails when two subjects share an ID, and when a subject links to a plan that does not exist or to an item the plan does not hold. A link is written from the roadmap's folder, in the line's parentheses: `(plan: plans/milestone-2.md, D.6)`, several separated by `;`, the item optional. A plan holds an item when one of its checkbox lines starts with it (`- [~] D.6 ...`).
 
 ## PR Labels
 
