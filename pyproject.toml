@@ -1,7 +1,7 @@
 [project]
 name = "ratchet"
 version = "0.1.0"
-description = "Repository checks shared by the projects: the file size ratchet, duplicate ADR numbers, white space hygiene"
+description = "Repository checks shared by the projects: the file size ratchet, duplicate ADR numbers, white space hygiene, the roadmap's IDs and plan links"
 requires-python = ">=3.10"
 dependencies = []
 

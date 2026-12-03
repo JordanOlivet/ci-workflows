@@ -223,3 +223,61 @@ def test_whitespace_reports_a_file_in_a_merge_conflict_once(repository, capsys):
     assert git("merge", "other").returncode != 0
     assert whitespace() == 1
     assert capsys.readouterr().err.count("src/Small.java:") == 1
+
+
+@pytest.fixture
+def documents(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    docs = tmp_path / "docs"
+    (docs / "plans").mkdir(parents=True)
+    (docs / "plans" / "milestone-2.md").write_text("# Plan\n\n- [~] D.6 Block light\n", encoding="utf-8")
+    (docs / "ROADMAP.md").write_text(
+        "# Roadmap\n\n## Not scheduled\n\n"
+        "- [ ] R-1 Listing\n"
+        "- [~] R-2 Block light (plan: plans/milestone-2.md, D.6)\n"
+        "  - [ ] R-2.1 A setting\n",
+        encoding="utf-8",
+    )
+    return docs
+
+
+def roadmap():
+    return main(["roadmap", "docs/ROADMAP.md"])
+
+
+def add_subject(docs, line):
+    with (docs / "ROADMAP.md").open("a", encoding="utf-8") as text:
+        text.write(line + "\n")
+
+
+def test_roadmap_passes_and_counts_subjects_and_plan_links(documents, capsys):
+    assert roadmap() == 0
+    output = capsys.readouterr().out
+    assert "3 subjects" in output
+    assert "1 plan link" in output
+
+
+def test_roadmap_fails_on_an_id_used_twice(documents, capsys):
+    add_subject(documents, "- [ ] R-1 Another")
+    assert roadmap() == 1
+    error = capsys.readouterr().err
+    assert "R-1" in error
+    assert "lines 5 and 8" in error
+
+
+def test_roadmap_fails_on_a_plan_that_does_not_exist(documents, capsys):
+    add_subject(documents, "- [ ] R-3 Shaders (plan: plans/shaders.md)")
+    assert roadmap() == 1
+    assert "plans/shaders.md" in capsys.readouterr().err
+
+
+def test_roadmap_fails_on_a_plan_item_the_plan_does_not_hold(documents, capsys):
+    add_subject(documents, "- [ ] R-3 Preview (plan: plans/milestone-2.md, E.2)")
+    assert roadmap() == 1
+    error = capsys.readouterr().err
+    assert "E.2" in error
+    assert "plans/milestone-2.md" in error
+
+
+def test_roadmap_cannot_run_without_its_file(documents):
+    assert main(["roadmap", "docs/NONE.md"]) == 2

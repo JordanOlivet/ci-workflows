@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from ratchet.adr import DECISION_FILE, duplicate_numbers
+from ratchet.roadmap import duplicate_ids, has_item, plan_links, subject_count
 from ratchet.sizes import (
     THRESHOLD_LINES,
     count_lines,
@@ -161,6 +162,38 @@ def run_whitespace(arguments: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def listed(numbers: list[int]) -> str:
+    words = [str(number) for number in numbers]
+    return ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def run_roadmap(arguments: argparse.Namespace) -> int:
+    roadmap_file: Path = arguments.file
+    if not roadmap_file.is_file():
+        raise CannotRun(f"{roadmap_file}: no such file")
+    text = roadmap_file.read_text(encoding="utf-8-sig")
+    found = []
+    for subject_id, lines in duplicate_ids(text).items():
+        found.append(f"{subject_id} is used on lines {listed(lines)}. The branch merged second renumbers its own.")
+    links = plan_links(text)
+    for link in links:
+        # A plan link is written from the roadmap's folder, as a Markdown link would be.
+        plan_file = roadmap_file.parent / link.path
+        if not plan_file.is_file():
+            found.append(f"{link.subject} links {link.path}, which does not exist")
+        elif link.item and not has_item(plan_file.read_text(encoding="utf-8-sig"), link.item):
+            found.append(f"{link.subject} links item {link.item} of {link.path}, which does not hold it")
+    for message in found:
+        print(f"ratchet roadmap: {message}", file=sys.stderr)
+    if found:
+        return EXIT_VIOLATIONS
+    print(
+        f"ratchet roadmap: {roadmap_file}: {counted(subject_count(text), 'subject')}, "
+        f"{counted(len(links), 'plan link')}, no ID used twice, no dead link"
+    )
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ratchet", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -183,6 +216,10 @@ def main(argv: list[str] | None = None) -> int:
     hygiene.add_argument("--fix", action="store_true", help="repair the files instead of reporting them")
     hygiene.add_argument("pathspecs", nargs="+", help="git pathspecs of the text files, such as '*.java'")
     hygiene.set_defaults(run=run_whitespace)
+
+    roadmap = commands.add_parser("roadmap", help="no subject ID used twice, no link to a missing plan or plan item")
+    roadmap.add_argument("file", type=Path, help="the roadmap, such as docs/ROADMAP.md")
+    roadmap.set_defaults(run=run_roadmap)
 
     arguments = parser.parse_args(argv)
     try:
