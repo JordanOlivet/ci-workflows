@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from ratchet.adr import DECISION_FILE, duplicate_numbers
-from ratchet.roadmap import duplicate_ids, has_item, plan_links, subject_count
+from ratchet.roadmap import duplicate_ids, has_item, malformed_lines, plan_links, subject_count
 from ratchet.sizes import (
     THRESHOLD_LINES,
     count_lines,
@@ -162,7 +162,7 @@ def run_whitespace(arguments: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def listed(numbers: list[int]) -> str:
+def and_joined(numbers: list[int]) -> str:
     words = [str(number) for number in numbers]
     return ", ".join(words[:-1]) + " and " + words[-1]
 
@@ -172,14 +172,21 @@ def run_roadmap(arguments: argparse.Namespace) -> int:
     if not roadmap_file.is_file():
         raise CannotRun(f"{roadmap_file}: no such file")
     text = roadmap_file.read_text(encoding="utf-8-sig")
+    if not subject_count(text):
+        # A wrong path in a project's check would otherwise pass for ever.
+        raise CannotRun(f"{roadmap_file}: no subject, not a roadmap")
     found = []
+    for number in malformed_lines(text):
+        found.append(f"line {number} does not read as a subject: '- [ ] R-12 Title', states ' ~x-'")
     for subject_id, lines in duplicate_ids(text).items():
-        found.append(f"{subject_id} is used on lines {listed(lines)}. The branch merged second renumbers its own.")
+        found.append(f"{subject_id} is used on lines {and_joined(lines)}. The branch merged second renumbers its own.")
     links = plan_links(text)
     for link in links:
         # A plan link is written from the roadmap's folder, as a Markdown link would be.
         plan_file = roadmap_file.parent / link.path
-        if not plan_file.is_file():
+        if not link.path:
+            found.append(f"{link.subject} has an empty plan link")
+        elif not plan_file.is_file():
             found.append(f"{link.subject} links {link.path}, which does not exist")
         elif link.item and not has_item(plan_file.read_text(encoding="utf-8-sig"), link.item):
             found.append(f"{link.subject} links item {link.item} of {link.path}, which does not hold it")
