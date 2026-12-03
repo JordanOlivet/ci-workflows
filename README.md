@@ -356,7 +356,7 @@ Checks a project's roadmap, the ordered list of its planned work where each subj
 ratchet roadmap docs/ROADMAP.md
 ```
 
-It fails when two subjects share an ID, and when a subject links to a plan that does not exist or to an item the plan does not hold. A link is written from the roadmap's folder, in the line's parentheses: `(plan: plans/milestone-2.md, D.6)`, several separated by `;`, the item optional. A plan holds an item when one of its checkbox lines starts with it (`- [~] D.6 ...`).
+It fails when two subjects share an ID, when a line looks like a subject and does not read as one (a checkbox line with no ID, `- [X] R-1`, `- [ ] R-1: Title`, a third level `R-1.1.1`), and when a subject links to a plan that does not exist, to an item the plan does not hold, or through an empty link. A link is written from the roadmap's folder, in the line's parentheses, alone or after an issue number: `(plan: plans/milestone-2.md, D.6)`, `(#3, plan: ...)`, `(plans: a.md, A.7; b.md, A.9)`; the item is optional and the keyword's case does not matter. A plan holds an item when one of its checkbox lines starts with it (`- [~] D.6 ...`). A file with no subject cannot be checked (exit `2`): a wrong path would pass for ever. Paths are compared as the file system does: a case that differs passes on Windows and fails on Linux.
 
 ## PR Labels
 

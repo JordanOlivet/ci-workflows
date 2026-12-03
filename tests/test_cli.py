@@ -281,3 +281,29 @@ def test_roadmap_fails_on_a_plan_item_the_plan_does_not_hold(documents, capsys):
 
 def test_roadmap_cannot_run_without_its_file(documents):
     assert main(["roadmap", "docs/NONE.md"]) == 2
+
+
+def test_roadmap_fails_on_a_line_that_does_not_read_as_a_subject(documents, capsys):
+    add_subject(documents, "- [ ] R-3: Colon")
+    assert roadmap() == 1
+    assert "line 8" in capsys.readouterr().err
+
+
+def test_roadmap_fails_on_an_empty_plan_link(documents, capsys):
+    add_subject(documents, "- [ ] R-3 Preview (plan: )")
+    assert roadmap() == 1
+    assert "R-3 has an empty plan link" in capsys.readouterr().err
+
+
+def test_roadmap_reads_a_byte_order_mark_and_crlf(documents, capsys):
+    (documents / "plans" / "milestone-2.md").write_bytes(b"- [~] D.6\r\n")
+    (documents / "ROADMAP.md").write_bytes(
+        b"\xef\xbb\xbf- [ ] R-1 Listing\r\n- [~] R-2 Light (plan: plans/milestone-2.md, D.6)\r\n"
+    )
+    assert roadmap() == 0
+    assert "2 subjects" in capsys.readouterr().out
+
+
+def test_roadmap_with_no_subject_cannot_run(documents):
+    (documents / "README.md").write_text("# Not a roadmap\n", encoding="utf-8")
+    assert main(["roadmap", "docs/README.md"]) == 2
