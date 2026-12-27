@@ -101,6 +101,11 @@ on:
         type: boolean
         default: true
     secrets:
+      curseforge-id:
+        description: >-
+          CurseForge project id, in place of the input of the same name: the run's
+          log, public in a public repository, prints an input and masks a secret
+        required: false
       modrinth-token:
         required: false
       curseforge-token:
@@ -114,6 +119,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       version-type: ${{ steps.version.outputs.type }}
       changelog: ${{ steps.changelog.outputs.text }}
+      has-store: ${{ steps.stores.outputs.any }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -204,6 +210,15 @@ jobs:
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # A job's condition cannot read a secret: this step tells the publish job whether a store has an id.
+      - name: Stores with an id
+        id: stores
+        env:
+          ANY: ${{ inputs.modrinth-id != '' || inputs.curseforge-id != '' || secrets.curseforge-id != '' }}
+        run: |
+          echo "any=$ANY" >> "$GITHUB_OUTPUT"
+          echo "A store has an id: $ANY"
+
   build:
     name: Build
     needs: prepare
@@ -218,7 +233,7 @@ jobs:
   publish:
     name: Publish ${{ matrix.target.label }}
     needs: [prepare, build]
-    if: inputs.modrinth-id != '' || inputs.curseforge-id != ''
+    if: needs.prepare.outputs.has-store == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -243,8 +258,8 @@ jobs:
           # (subset), by editing them after the upload: when Modrinth refuses that edit
           # (a 401 was seen), the job fails with its jar already published.
           modrinth-unfeature-mode: none
-          curseforge-id: ${{ inputs.curseforge-id }}
-          curseforge-token: ${{ inputs.curseforge-id != '' && secrets.curseforge-token || '' }}
+          curseforge-id: ${{ secrets.curseforge-id || inputs.curseforge-id }}
+          curseforge-token: ${{ (secrets.curseforge-id || inputs.curseforge-id) != '' && secrets.curseforge-token || '' }}
           files: jars/${{ matrix.target.files }}
           name: ${{ inputs.mod-name }} ${{ needs.prepare.outputs.version }} ${{ matrix.target.label }}
           # One version number per target: its suffix (the loader by default) keeps them unique.

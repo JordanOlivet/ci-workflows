@@ -256,6 +256,17 @@ on:
       github-release: ${{ github.event_name == 'push' || inputs.github-release }}
 ```
 
+The run's log prints the ids given as inputs, and it is public in a public
+repository. To keep the CurseForge id out of it, store it as a repository
+secret and give it under `secrets:` instead of `with:`; an empty one skips the
+platform, as the input does:
+
+```yaml
+    secrets:
+      curseforge-id: ${{ (github.event_name == 'push' || inputs.curseforge) && secrets.CURSEFORGE_ID || '' }}
+      curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+```
+
 Give project ids, not slugs: Modrinth hides a project under review (the
 upload then fails on the slug), and mc-publish cannot look a CurseForge
 project up by its slug. The same goes for dependencies declared to
